@@ -166,8 +166,8 @@ export default function BiltyDetailsPage() {
               </p>
 
               <p className="font-semibold">
-  {bilty.consignee?.customerName ||
-    bilty.consigneeName ||
+  {bilty.consigneeName ||
+    bilty.consignee?.customerName ||
     "-"}
 </p>
             </div>

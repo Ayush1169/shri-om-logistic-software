@@ -211,282 +211,112 @@ function parseRow(tokens, biltyType) {
   ======================================================= */
 
   let lrNo = null;
-
   let lrIndex = -1;
+  let lrStartIndex = -1;
 
   for (let i = 3; i < tokens.length; i++) {
-
-    const token = String(tokens[i])
-      .replace(/[,:]/g, "")
-      .trim();
-
-    /*
-     * Prefix + number
-     *
-     * MYR- 405191
-     * BWN- 412588
-     * DB16- 414257
-     * ALPCG- 80003223
-     */
-
-    if (/^[A-Z0-9]+-$/i.test(token)) {
-
-      for (
-        let j = i + 1;
-        j < tokens.length;
-        j++
-      ) {
-
-        const number = String(tokens[j])
-          .replace(/[,:]/g, "")
-          .trim();
-
-        if (/^\d{4,}$/.test(number)) {
-
-          lrNo = `${token}${number}`;
-
-          lrIndex = j;
-
-          break;
-        }
-      }
-
-      if (lrNo) {
-        break;
-      }
-    }
-
-    /*
-     * Complete LR
-     *
-     * MYR-405191
-     */
+    const token = tokens[i].replace(/[,:]/g, "");
+    const next = tokens[i + 1]?.replace(/[,:]/g, "");
 
     if (/^[A-Z0-9]+-\d{4,}$/i.test(token)) {
-
       lrNo = token;
-
       lrIndex = i;
-
+      lrStartIndex = i;
       break;
     }
 
-    /*
-     * Numeric LR
-     */
-
-    if (/^\d{6,}$/.test(token)) {
-
-      lrNo = token;
-
-      lrIndex = i;
-
+    if (/^[A-Z0-9]+-$/i.test(token) && /^\d{4,}$/.test(next ?? "")) {
+      lrNo = token + next;
+      lrIndex = i + 1;
+      lrStartIndex = i;
       break;
     }
+
+    // SDR appears as a separate token in Pakka manifests. Keep the existing
+    // numeric GR identifier, but use SDR as the boundary for the package column.
+    if (biltyType === "PAKKA" && tokens[i - 1] === "-" &&
+        /^SDR$/i.test(token) && /^\d{6,}$/.test(next ?? "")) {
+      lrNo = next;
+      lrIndex = i + 1;
+      lrStartIndex = i;
+      break;
+    }
+
+    // A bare LR is identified by the separator that follows the package column.
+    if (/^\d{6,}$/.test(token) && tokens[i - 1] === "-") {
+      lrNo = token;
+      lrIndex = i;
+      lrStartIndex = i;
+      break;
+    }
+  }
+
+  // Keep recognizable legacy rows in the preview even when the package
+  // separator is missing. A fallback LR never provides a package boundary.
+  if (!lrNo) {
+    lrIndex = tokens.findIndex((token, index) => index >= 3 && /^\d{6,}$/.test(token));
+    if (lrIndex !== -1) lrNo = tokens[lrIndex];
   }
 
   /* =======================================================
      DESTINATION
   ======================================================= */
 
-  const destinationIndex =
-    tokens.findIndex(
-      (token, index) =>
-        index >= 3 &&
-        token.toUpperCase() === "KORBA"
-    );
-
-  /* =======================================================
-     GOODS
-  ======================================================= */
+  const destinationIndex = tokens.findIndex((token, index) =>
+    index >= 3 && (
+      /^KORBA$/i.test(token) ||
+      (index < lrStartIndex && /^GOODSKORBA$/i.test(token))
+    )
+  );
 
   let goods = null;
-
   if (destinationIndex !== -1) {
+    const goodsTokens = tokens.slice(3, destinationIndex)
+      .filter((token) => !/^[A-Z0-9]+-$/i.test(token));
 
-    goods = tokens
-      .slice(3, destinationIndex)
-      .filter(
-        (token) =>
-          !/^[A-Z0-9]+-$/i.test(token)
-      )
-      .join(" ")
-      .trim();
-
-    if (!goods) {
-      goods = null;
+    // PDF text extraction can join the last item word to the destination.
+    const mergedDestination = tokens[destinationIndex];
+    if (/^GOODSKORBA$/i.test(mergedDestination)) {
+      goodsTokens.push(mergedDestination.slice(0, -5));
     }
+    goods = goodsTokens.join(" ") || null;
   }
-
-  /* =======================================================
-     PACKAGES
-  ======================================================= */
 
   let packages = null;
+  let consignee = null;
+  let marka = null;
 
-  if (destinationIndex !== -1) {
+  if (destinationIndex !== -1 && lrStartIndex > destinationIndex) {
+    const columns = tokens.slice(destinationIndex + 1, lrStartIndex);
+    // A recognized layout has a dash between the package column and the LR.
+    // Never scan later columns for an integer when the package is absent.
+    if (columns.pop() === "-") {
+      const count = columns.pop();
+      if (/^[1-9]\d*$/.test(count ?? "") && Number(count) <= 2147483647) {
+        packages = Number(count);
+      } else if (count && count !== "-") {
+        columns.push(count);
+      }
 
-    const afterDestination =
-      tokens.slice(destinationIndex + 1);
-
-    /*
-     * Kachha format:
-     *
-     * KORBA 1 - MYR- 405191 -
-     *
-     * OR
-     *
-     * KORBA BADAL 3 - ...
-     */
-
-    for (let i = 0; i < afterDestination.length; i++) {
-
-      if (
-        /^\d+$/.test(afterDestination[i]) &&
-        Number(afterDestination[i]) > 0
-      ) {
-        packages = Number(afterDestination[i]);
-        break;
+      if (biltyType === "KACHHA") {
+        if (columns.length === 1 && columns[0] !== "-") marka = columns[0];
+        // A lone number can be a package count or a numeric marka with a
+        // missing count. An explicit blank marka ("-") gives a known slot.
+        if (columns.length !== 1) packages = null;
+      } else if (biltyType === "PAKKA") {
+        // This SDR layout can omit P.Marka entirely. Keep the consignee's
+        // INTERNATIONAL suffix rather than assigning it to a blank marka.
+        const lastColumn = columns.at(-1);
+        const hasCompanySuffix = /^SDR$/i.test(tokens[lrStartIndex]) &&
+          /^INTERNATIONAL$/i.test(lastColumn ?? "");
+        if (columns.length >= 2 && !hasCompanySuffix) {
+          const value = columns.pop();
+          marka = value === "-" ? null : value;
+        }
+        consignee = columns.join(" ").trim() || null;
       }
     }
   }
-
-  /* =======================================================
-   CONSIGNEE + PMARKA
-======================================================= */
-
-let consignee = null;
-let marka = null;
-
-if (destinationIndex !== -1) {
-
-  const afterDestination =
-    tokens.slice(destinationIndex + 1);
-
-  /*
-   * =====================================================
-   * KACHHA
-   * =====================================================
-   *
-   * Example:
-   *
-   * KORBA 0801 3 - BWN- 412588 -
-   *
-   * 0801 = PMarka
-   * 3    = Packages
-   *
-   * Kachha mein consignee nahi lena.
-   */
-
-  if (biltyType === "KACHHA") {
-
-    const numericIndex =
-      afterDestination.findIndex(
-        (token) =>
-          /^\d+$/.test(token)
-      );
-
-    if (numericIndex > 0) {
-
-      const possibleMarka =
-        afterDestination[numericIndex - 1];
-
-      if (
-        possibleMarka &&
-        possibleMarka !== "-" &&
-        !/^\d+(?:\.\d+)?$/.test(
-          possibleMarka
-        )
-      ) {
-        marka = possibleMarka;
-      }
-    }
-
-  }
-
-  /*
-   * =====================================================
-   * PAKKA
-   * =====================================================
-   *
-   * Pakka mein:
-   *
-   * KORBA CONSIGNEE PMARKA PKGS -
-   *
-   * Example:
-   *
-   * KORBA TIRUPATI MOTORS CMT 9 -
-   *
-   * Consignee = TIRUPATI MOTORS
-   * PMarka    = CMT
-   * Packages  = 9
-   */
-
-  if (biltyType === "PAKKA") {
-
-    let packageIndex = -1;
-
-    /*
-     * Packages ke baad "-" hota hai.
-     */
-    for (
-      let i = 0;
-      i < afterDestination.length - 1;
-      i++
-    ) {
-
-      if (
-        /^\d+$/.test(
-          afterDestination[i]
-        ) &&
-        afterDestination[i + 1] === "-"
-      ) {
-        packageIndex = i;
-        break;
-      }
-    }
-
-    if (packageIndex !== -1) {
-
-      const customerTokens =
-        afterDestination.slice(
-          0,
-          packageIndex
-        );
-
-      if (customerTokens.length >= 2) {
-
-        /*
-         * Last token = PMarka
-         */
-        marka =
-          customerTokens[
-            customerTokens.length - 1
-          ];
-
-        /*
-         * Baaki = Consignee
-         */
-        consignee =
-          customerTokens
-            .slice(0, -1)
-            .join(" ")
-            .trim() || null;
-
-      } else if (
-        customerTokens.length === 1
-      ) {
-
-        /*
-         * Sirf ek token hai,
-         * usko consignee maanenge.
-         */
-        consignee =
-          customerTokens[0];
-      }
-    }
-  }
-}
 
   /* =======================================================
      FREIGHT

@@ -222,7 +222,7 @@ export default function BiltyForm({
       setLoading(true);
 
       const payload = {
-  branchId: 1,
+  branchId: bilty?.branchId ?? 1,
 
   consignorId: form.consignorId
     ? Number(form.consignorId)
@@ -242,15 +242,17 @@ export default function BiltyForm({
     ? Number(form.driverId)
     : null,
 
-  pickupAddress: form.pickupAddress,
-  deliveryAddress: form.deliveryAddress,
+  pickupAddress: isEdit ? form.pickupAddress || null : form.pickupAddress,
+  deliveryAddress: isEdit ? form.deliveryAddress || null : form.deliveryAddress,
 
 
   goodsDescription: form.goodsDescription,
 
   pMarka: form.pMarka || null,
 
-  packageCount: Number(form.packageCount),
+  packageCount: isEdit && Number(form.packageCount) === bilty?.packageCount
+    ? undefined
+    : Number(form.packageCount),
 
   actualWeight: form.actualWeight
     ? Number(form.actualWeight)
@@ -330,9 +332,12 @@ export default function BiltyForm({
               value={form.consignorId}
               onChange={handleChange}
               className="w-full rounded-lg border p-2"
-              required
+              required={!isEdit}
             >
               <option value="">Select Consignor</option>
+              {bilty?.consignor && !customers.some((customer) => customer.id === bilty.consignorId) && (
+                <option value={bilty.consignorId ?? ""}>{bilty.consignor.customerName}</option>
+              )}
 
               {customers.map((customer) => (
                 <option
@@ -445,7 +450,7 @@ export default function BiltyForm({
             value={form.pickupAddress}
             onChange={handleChange}
             className="rounded-lg border p-2"
-            required
+            required={!isEdit}
           />
 
           <input
@@ -455,7 +460,7 @@ export default function BiltyForm({
             value={form.deliveryAddress}
             onChange={handleChange}
             className="rounded-lg border p-2"
-            required
+            required={!isEdit}
           />
 
 
@@ -471,13 +476,15 @@ export default function BiltyForm({
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-5">
 
           <input
-  type="text"
-  name="pMarka"
-  placeholder="P.Marka"
-  value={form.pMarka}
-  onChange={handleChange}
-  className="rounded-lg border p-2"
-/>
+            type="text"
+            name="pMarka"
+            aria-label="P.Marka"
+            placeholder="P.Marka"
+            maxLength={191}
+            value={form.pMarka}
+            onChange={handleChange}
+            className="rounded-lg border p-2"
+          />
 
           <input
             type="text"

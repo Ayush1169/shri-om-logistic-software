@@ -100,7 +100,7 @@ export const getLedgerSummary = async ({
   );
 
   const totalCharges = money(
-    toNumber(receiptTotals._sum.freight) +
+      toNumber(receiptTotals._sum.freight) +
       toNumber(receiptTotals._sum.stationCharges) +
       toNumber(receiptTotals._sum.unloadingCharges) +
       toNumber(receiptTotals._sum.godownCharges) -

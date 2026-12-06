@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 
+import { isAxiosError } from "axios";
 import { getCurrentUser } from "@/services/auth.service";
 
 type User = {
@@ -37,19 +38,24 @@ export function AuthProvider({
 
   useEffect(() => {
     async function loadUser() {
-      try {
-        const token = localStorage.getItem("token");
+      let token: string | null = null;
 
-        if (!token) {
-          setLoading(false);
-          return;
-        }
+      try {
+        token = localStorage.getItem("token");
+        if (!token) return;
 
         const data = await getCurrentUser();
 
         setUser(data.user);
       } catch (error) {
-        console.error(error);
+        if (isAxiosError(error) && error.response?.status === 401) {
+          if (localStorage.getItem("token") === token) {
+            localStorage.removeItem("token");
+            setUser(null);
+          }
+        } else {
+          console.error(error);
+        }
       } finally {
         setLoading(false);
       }

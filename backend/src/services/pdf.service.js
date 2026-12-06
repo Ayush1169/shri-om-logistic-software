@@ -146,7 +146,7 @@ export async function generateBiltyPdf(bilty, res) {
     .fontSize(10)
     .font("Helvetica")
     .text(
-      bilty.consignee?.customerName || "-",
+      bilty.consigneeName || bilty.consignee?.customerName || "-",
       320,
       partyY + 20
     );

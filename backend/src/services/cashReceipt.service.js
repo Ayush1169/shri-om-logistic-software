@@ -109,6 +109,11 @@ export const createCashReceipt = async (data, userId) => {
       if (!customer) throw new Error("Consignee not found");
     }
 
+    await tx.bilty.updateMany({
+      where: { id: biltyId, status: "BOOKED" },
+      data: { status: "DELIVERED" },
+    });
+
     const receiptNumber = await generateReceiptNumber(tx);
 
     return tx.cashReceipt.create({

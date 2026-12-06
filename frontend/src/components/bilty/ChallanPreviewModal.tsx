@@ -30,6 +30,8 @@ interface Props {
  * Extra editable details for every Bilty row
  */
 interface BiltyDetails {
+  consignorId: number | null;
+  packageCount: string;
   consigneeId: number | null;
   consigneeName: string | null;
   pMarka: string;
@@ -121,6 +123,8 @@ export default function ChallanPreviewModal({
 
         previewRows.forEach((row) => {
           initialDetails[row.id] = {
+  consignorId: null,
+  packageCount: String(row.packages ?? ""),
   consigneeId: null,
 
   // OCR se jo customer/consignee name aaya hai
@@ -355,21 +359,14 @@ export default function ChallanPreviewModal({
         selectedIds.includes(row.id)
       );
 
-    /**
-     * ------------------------------------------------
-     * VALIDATION
-     * ------------------------------------------------
-     *
-     * Consignor / Pickup / Delivery removed.
-     *
-     * Required:
-     * - Consignee
-     * - Item
-     * - Payment
-     */
     for (const row of selectedRows) {
-      const rowDetails =
-        details[row.id];
+      const rowDetails = details[row.id];
+      const packageCount = Number(rowDetails?.packageCount);
+      if (!Number.isInteger(packageCount) || packageCount < 1 || packageCount > 2147483647) {
+        toast.error(`Enter a valid package count for LR ${row.lrNo}.`);
+        return;
+      }
+
 
       if (
         !rowDetails?.paymentType
@@ -398,6 +395,8 @@ export default function ChallanPreviewModal({
     // Original Challan / LR data
     lrNo: row.lrNo ?? null,
     biltyDate: row.biltyDate ?? null,
+
+    consignorId: rowDetails?.consignorId ?? null,
 
     // Consignee
     consigneeId:
@@ -435,8 +434,7 @@ export default function ChallanPreviewModal({
       null,
 
     // Original OCR values
-    packages:
-      row.packages ?? null,
+    packageCount: Number(rowDetails?.packageCount),
 
     weight:
       row.weight ?? null,
@@ -691,6 +689,10 @@ export default function ChallanPreviewModal({
                       </th>
 
                       <th className="px-3 py-3 text-left min-w-[220px]">
+                        Consignor
+                      </th>
+
+                      <th className="px-3 py-3 text-left min-w-[220px]">
                         Consignee
                       </th>
 
@@ -776,8 +778,20 @@ export default function ChallanPreviewModal({
 
                           {/* PACKAGES */}
                           <td className="px-3 py-3">
-                            {row.packages ??
-                              "-"}
+                            <input
+                              type="number"
+                              min={1}
+                              max={2147483647}
+                              step={1}
+                              aria-label={`Packages for LR ${row.lrNo}`}
+                              disabled={row.imported}
+                              value={rowDetails?.packageCount ?? ""}
+                              onChange={(event) => updateDetails(row.id, "packageCount", event.target.value)}
+                              className="w-24 rounded-lg border px-2 py-1"
+                            />
+                            {!rowDetails?.packageCount && !row.imported && (
+                              <p className="mt-1 text-xs text-amber-800">Enter count</p>
+                            )}
                           </td>
 
                           {/* WEIGHT */}
@@ -791,6 +805,25 @@ export default function ChallanPreviewModal({
                             ₹
                             {row.freight ??
                               0}
+                          </td>
+
+                          <td className="px-3 py-3">
+                            <select
+                              aria-label={`Consignor for LR ${row.lrNo}`}
+                              disabled={row.imported || loadingCustomers}
+                              value={rowDetails?.consignorId ?? ""}
+                              onChange={(event) =>
+                                updateDetails(row.id, "consignorId", Number(event.target.value) || null)
+                              }
+                              className="w-full rounded-lg border px-3 py-2"
+                            >
+                              <option value="">Select consignor (optional)</option>
+                              {customers.map((customer) => (
+                                <option key={customer.id} value={customer.id}>
+                                  {customer.customerName} ({customer.customerCode})
+                                </option>
+                              ))}
+                            </select>
                           </td>
 
                           {/* --------------------------------
@@ -841,6 +874,7 @@ export default function ChallanPreviewModal({
                                   e.target.value
                                 )
                               }
+                              maxLength={191}
                               placeholder="P.Marka"
                               className="w-full rounded-lg border px-3 py-2 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                             />

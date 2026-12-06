@@ -82,6 +82,7 @@ export interface ImportChallanItem {
   lrNo?: string | null;
   biltyDate?: string | null;
 
+  consignorId?: number | null;
   consigneeId?: number | null;
   consigneeName?: string | null;
 
@@ -93,7 +94,7 @@ export interface ImportChallanItem {
 
   paymentType?: string | null;
 
-  packages?: number | null;
+  packageCount: number;
   weight?: number | null;
   freight?: number | null;
 

@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronRight,
   Trash2,
+  Download,
 } from "lucide-react";
 
 import { BiltyGroup } from "@/types/bilty";
@@ -16,6 +17,10 @@ interface Props {
   loading?: boolean;
   onDelete: (id: number) => void;
   onGroupDelete: (challanId: number) => void;
+  onGroupExport: (challanId: number) => void;
+  exportingId: number | null;
+  onMarkDelivered: (id: number, biltyNumber: string) => void;
+  deliveryPending: boolean;
 }
 
 export default function BiltyTable({
@@ -23,6 +28,10 @@ export default function BiltyTable({
   loading = false,
   onDelete,
   onGroupDelete,
+  onGroupExport,
+  exportingId,
+  onMarkDelivered,
+  deliveryPending,
 }: Props) {
   const [openGroups, setOpenGroups] =
     useState<string[]>([]);
@@ -66,92 +75,101 @@ export default function BiltyTable({
 
             {/* VEHICLE / CHALLAN HEADER */}
 
-            <button
-              type="button"
-              onClick={() =>
-                toggleGroup(group.id)
-              }
-              className="flex w-full items-center justify-between px-5 py-4 text-left hover:bg-gray-50"
-            >
+            <div className="flex flex-col sm:flex-row sm:items-center">
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                onClick={() =>
+                  toggleGroup(group.id)
+                }
+                className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-3 px-5 py-4 text-left hover:bg-gray-50 sm:flex-nowrap"
+              >
 
-              <div className="flex items-center gap-4">
+                <div className="flex items-center gap-4">
 
-                {isOpen ? (
-                  <ChevronDown size={22} />
-                ) : (
-                  <ChevronRight size={22} />
-                )}
-
-                <div>
-
-                  <div className="flex items-center gap-3">
-  <div className="text-lg font-bold">
-    🚚 {group.vehicleNumber}
-  </div>
-
-  {group.challanId !== null && (
-    <button
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        onGroupDelete(group.challanId);
-      }}
-      className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50"
-    >
-      <Trash2 size={16} />
-      Delete
-    </button>
-  )}
-</div>
-
-                  {group.challanNumber && (
-                    <div className="text-sm text-gray-500">
-                      Challan:{" "}
-                      {group.challanNumber}
-                    </div>
+                  {isOpen ? (
+                    <ChevronDown size={22} />
+                  ) : (
+                    <ChevronRight size={22} />
                   )}
 
-                  <div className="text-sm text-gray-500">
-                    {group.totalBilties} Bilties
+                  <div>
+
+                    <div className="text-lg font-bold">
+                      🚚 {group.vehicleNumber}
+                    </div>
+
+                    {group.challanNumber && (
+                      <div className="text-sm text-gray-500">
+                        Challan:{" "}
+                        {group.challanNumber}
+                      </div>
+                    )}
+
+                    <div className="text-sm text-gray-500">
+                      {group.totalBilties} Bilties
+                    </div>
+
                   </div>
 
                 </div>
 
-              </div>
+                <div className="flex gap-8">
 
-              <div className="flex gap-8">
+                  <div className="text-center">
+                    <div className="text-xs text-gray-500">
+                      Packages
+                    </div>
+                    <div className="font-semibold">
+                      {group.totalPackages}
+                    </div>
+                  </div>
 
-                <div className="text-center">
-                  <div className="text-xs text-gray-500">
-                    Packages
+                  <div className="text-center">
+                    <div className="text-xs text-gray-500">
+                      Weight
+                    </div>
+                    <div className="font-semibold">
+                      {group.totalWeight} KG
+                    </div>
                   </div>
-                  <div className="font-semibold">
-                    {group.totalPackages}
+
+                  <div className="text-center">
+                    <div className="text-xs text-gray-500">
+                      Freight
+                    </div>
+                    <div className="font-semibold">
+                      ₹
+                      {group.totalFreight.toLocaleString()}
+                    </div>
                   </div>
+
                 </div>
 
-                <div className="text-center">
-                  <div className="text-xs text-gray-500">
-                    Weight
-                  </div>
-                  <div className="font-semibold">
-                    {group.totalWeight} KG
-                  </div>
+              </button>
+
+              {group.challanId !== null && (
+                <div className="flex shrink-0 gap-2 self-end px-5 pb-3 sm:self-auto sm:pl-0 sm:pb-0">
+                  <button
+                    type="button"
+                    onClick={() => onGroupExport(group.challanId)}
+                    disabled={exportingId !== null}
+                    className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                  >
+                    <Download size={16} />
+                    {exportingId === group.challanId ? "Exporting…" : "Export"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onGroupDelete(group.challanId)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50"
+                  >
+                    <Trash2 size={16} />
+                    Delete
+                  </button>
                 </div>
-
-                <div className="text-center">
-                  <div className="text-xs text-gray-500">
-                    Freight
-                  </div>
-                  <div className="font-semibold">
-                    ₹
-                    {group.totalFreight.toLocaleString()}
-                  </div>
-                </div>
-
-              </div>
-
-            </button>
+              )}
+            </div>
 
             {/* BILTIES */}
 
@@ -172,10 +190,6 @@ export default function BiltyTable({
 
                         <th className="px-4 py-3 text-left">
                           Date
-                        </th>
-
-                        <th className="px-4 py-3 text-left">
-                          Consignor
                         </th>
 
                         <th className="px-4 py-3 text-left">
@@ -235,12 +249,6 @@ export default function BiltyTable({
                             </td>
 
                             <td className="px-4 py-3">
-                              {bilty.consignor
-                                ?.customerName ||
-                                "-"}
-                            </td>
-
-                            <td className="px-4 py-3">
                               {bilty.consigneeName ||
                                 bilty.consignee
                                   ?.customerName ||
@@ -282,6 +290,10 @@ export default function BiltyTable({
                             <td className="px-4 py-3">
                               <BiltyActionMenu
                                 id={bilty.id}
+                                onMarkDelivered={bilty.status === "BOOKED"
+                                  ? () => onMarkDelivered(bilty.id, bilty.biltyNumber)
+                                  : undefined}
+                                deliveryPending={deliveryPending}
                                 onDelete={
                                   onDelete
                                 }

@@ -1,6 +1,6 @@
 import Joi from "joi";
 
-export const createBiltySchema = Joi.object({
+const biltySchema = Joi.object({
   branchId: Joi.number().integer().positive().required().messages({
     "any.required": "Branch is required",
     "number.base": "Branch ID must be a number",
@@ -11,10 +11,10 @@ export const createBiltySchema = Joi.object({
     "number.base": "Consignor ID must be a number",
   }),
 
-  consigneeId: Joi.number().integer().positive().required().messages({
-    "any.required": "Consignee is required",
-    "number.base": "Consignee ID must be a number",
-  }),
+  consigneeId: Joi.number().integer().positive().allow(null),
+
+  consigneeName: Joi.string().trim().max(191).empty("").allow(null),
+  pMarka: Joi.string().trim().max(191).allow("", null),
 
   vehicleId: Joi.number().integer().positive().allow(null),
 
@@ -32,7 +32,7 @@ export const createBiltySchema = Joi.object({
     "any.required": "Goods description is required",
   }),
 
-  packageCount: Joi.number().integer().min(1).required().messages({
+  packageCount: Joi.number().integer().min(1).max(2147483647).required().messages({
     "any.required": "Package count is required",
   }),
 
@@ -67,7 +67,11 @@ export const createBiltySchema = Joi.object({
   remarks: Joi.string().trim().max(500).allow("", null),
 });
 
-export const updateBiltySchema = createBiltySchema.fork(
+export const createBiltySchema = biltySchema.or("consigneeId", "consigneeName", {
+  isPresent: (value) => value != null,
+});
+
+export const updateBiltySchema = biltySchema.fork(
   [
     "branchId",
     "consignorId",
@@ -80,4 +84,4 @@ export const updateBiltySchema = createBiltySchema.fork(
     "paymentType",
   ],
   (field) => field.optional()
-);
+).fork(["consignorId", "pickupAddress", "deliveryAddress"], (field) => field.allow(null));

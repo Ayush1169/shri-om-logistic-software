@@ -1,11 +1,15 @@
 import {
+  deleteBiltiesByChallan,
+  exportChallanBilties,
+  getChallanDeletionSummary,
+} from "../services/challanActions.service.js";
+import {
   createBilty,
   getBilties,
   getBiltyById,
   updateBilty,
   deleteBilty,
   updateBiltyStatus,
-  deleteBiltiesByChallan,
 } from "../services/bilty.service.js";
 
 import { generateBiltyPdf } from "../services/pdf.service.js";
@@ -220,26 +224,46 @@ export const downloadPdf = async (req, res) => {
   }
 };
 
-/**
- * Delete all bilties of one challan
- */
+function challanActionError(res, error) {
+  if (!error.statusCode) console.error("Challan action failed:", error);
+  return res.status(error.statusCode ?? 500).json({
+    success: false,
+    message: error.statusCode ? error.message : "Challan action failed.",
+  });
+}
+
+export const getDeletionSummary = async (req, res) => {
+  try {
+    const data = await getChallanDeletionSummary(req.params.challanId, req.user.id);
+    res.set("Cache-Control", "private, no-store");
+    return res.json({ success: true, data });
+  } catch (error) {
+    return challanActionError(res, error);
+  }
+};
+
+export const downloadChallan = async (req, res) => {
+  try {
+    const { buffer, filename } = await exportChallanBilties(req.params.challanId, req.user.id);
+    res.type("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.attachment(filename);
+    res.set("Access-Control-Expose-Headers", "Content-Disposition");
+    res.set("Cache-Control", "private, no-store");
+    return res.send(Buffer.from(buffer));
+  } catch (error) {
+    return challanActionError(res, error);
+  }
+};
+
 export const removeByChallan = async (req, res) => {
   try {
-    const result = await deleteBiltiesByChallan(
-      req.params.challanId
+    const data = await deleteBiltiesByChallan(
+      req.params.challanId,
+      req.user.id,
+      req.body?.confirmation
     );
-
-    return res.json({
-      success: true,
-      message: "All bilties of this vehicle challan deleted successfully.",
-      data: result,
-    });
-  } catch (err) {
-    console.error("Delete Challan Bilties Error:", err);
-
-    return res.status(500).json({
-      success: false,
-      message: err.message,
-    });
+    return res.json({ success: true, message: "Challan permanently deleted.", data });
+  } catch (error) {
+    return challanActionError(res, error);
   }
 };

@@ -92,9 +92,9 @@ export async function importChallanBilties(
         },
       });
 
-    if (previewRows.length === 0) {
+    if (previewRows.length !== items.length) {
       throw new Error(
-        "Selected preview rows not found"
+        "One or more selected preview rows are invalid or already imported"
       );
     }
 
@@ -136,6 +136,29 @@ export async function importChallanBilties(
         throw new Error(
           `LR No missing for row ${row.serialNo}`
         );
+      }
+
+      const packageCount = item.packageCount ?? item.packages;
+      if (!Number.isInteger(packageCount) || packageCount < 1 || packageCount > 2147483647) {
+        throw Object.assign(new Error(`Enter a valid package count for LR ${lrNo}`), {
+          statusCode: 400,
+        });
+      }
+
+      if (item.pMarka != null &&
+          (typeof item.pMarka !== "string" || item.pMarka.trim().length > 191)) {
+        throw Object.assign(new Error(`Enter a valid P.Marka for LR ${lrNo}`), {
+          statusCode: 400,
+        });
+      }
+
+      const consignorId = item.consignorId ?? null;
+      if (consignorId !== null &&
+          (!Number.isInteger(consignorId) || consignorId < 1 ||
+            !(await tx.customer.findUnique({ where: { id: consignorId }, select: { id: true } })))) {
+        throw Object.assign(new Error(`Select a valid consignor for LR ${lrNo}`), {
+          statusCode: 400,
+        });
       }
 
       // -----------------------------------------
@@ -246,10 +269,7 @@ const bilty = await tx.bilty.create({
     // =========================
     // Customer master mein ho toh ID save hogi.
     // Nahi ho toh null rahega.
-    consignorId:
-      item.consignorId
-        ? Number(item.consignorId)
-        : null,
+    consignorId,
 
     consigneeId:
       item.consigneeId
@@ -279,11 +299,7 @@ const bilty = await tx.bilty.create({
     // =========================
     // MARKA + GOODS
     // =========================
-    pMarka:
-  item.pMarka ||
-  row.pMarka ||
-  row.marka ||
-  null,
+    pMarka: item.pMarka === undefined ? row.marka : item.pMarka?.trim() || null,
 
     goodsDescription:
       item.goodsDescription ||
@@ -293,12 +309,7 @@ const bilty = await tx.bilty.create({
     // =========================
     // PACKAGE + WEIGHT
     // =========================
-    packageCount:
-      Number(
-        row.packages ||
-        item.packageCount ||
-        0
-      ),
+    packageCount,
 
     actualWeight:
       row.weight != null
@@ -408,6 +419,8 @@ const bilty = await tx.bilty.create({
         },
         data: {
           imported: true,
+          packages: packageCount,
+          marka: bilty.pMarka,
         },
       });
 
@@ -418,29 +431,17 @@ const bilty = await tx.bilty.create({
     // 6. CHALLAN TOTALS
     // -----------------------------------------
 
-    const totalPackages =
-      previewRows.reduce(
-        (sum, row) =>
-          sum +
-          Number(row.packages || 0),
-        0
-      );
-
-    const totalWeight =
-      previewRows.reduce(
-        (sum, row) =>
-          sum +
-          Number(row.weight || 0),
-        0
-      );
-
-    const totalFreight =
-      previewRows.reduce(
-        (sum, row) =>
-          sum +
-          Number(row.freight || 0),
-        0
-      );
+    const [totals, remainingRows] = await Promise.all([
+      tx.bilty.aggregate({
+        where: { challanId: id },
+        _sum: { packageCount: true, actualWeight: true, freight: true },
+        _count: { id: true },
+      }),
+      tx.oCRBiltyPreview.count({ where: { challanId: id, imported: false } }),
+    ]);
+    const totalPackages = totals._sum.packageCount ?? 0;
+    const totalWeight = Number(totals._sum.actualWeight ?? 0);
+    const totalFreight = Number(totals._sum.freight ?? 0);
 
     // -----------------------------------------
     // 7. UPDATE CHALLAN
@@ -452,8 +453,7 @@ const bilty = await tx.bilty.create({
           id,
         },
         data: {
-          totalBilties:
-            createdBilties.length,
+          totalBilties: totals._count.id,
 
           totalPackages,
 
@@ -461,8 +461,7 @@ const bilty = await tx.bilty.create({
 
           totalFreight,
 
-          status:
-            "IMPORTED",
+          status: remainingRows === 0 ? "IMPORTED" : challan.status,
         },
       });
 
@@ -482,7 +481,7 @@ const bilty = await tx.bilty.create({
 
       totalFreight,
     };
-  });
+  }, { isolationLevel: "Serializable" });
 
   return result;
 }

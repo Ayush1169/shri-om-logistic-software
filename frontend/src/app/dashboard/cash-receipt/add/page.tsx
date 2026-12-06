@@ -14,11 +14,13 @@ import {
   Wallet,
 } from "lucide-react";
 import api from "@/lib/axios";
+import type { BiltyStatus } from "@/types/bilty";
 import { toast } from "react-hot-toast";
 
 type Bilty = {
   id: number;
   biltyNumber?: string;
+  status?: BiltyStatus;
   branchId?: number;
   consigneeId?: number | null;
   consigneeName?: string | null;
@@ -26,6 +28,9 @@ type Bilty = {
   pickupAddress?: string | null;
   fromLocation?: string | null;
   packageCount?: number | null;
+  actualWeight?: number | string | null;
+  chargeableWeight?: number | string | null;
+  pMarka?: string | null;
   freight?: number | null;
 };
 
@@ -231,6 +236,17 @@ export default function AddCashReceiptPage() {
     [bilties, form.biltyId],
   );
 
+  const actualWeight = selectedBilty?.actualWeight;
+  const chargeableWeight = selectedBilty?.chargeableWeight;
+  const hasActualWeight = actualWeight != null && actualWeight !== "";
+  const weight = hasActualWeight ? actualWeight : chargeableWeight;
+  const weightLabel = !hasActualWeight && weight != null && weight !== ""
+    ? "Chargeable Weight"
+    : "Actual Weight";
+  const weightText = weight != null && weight !== "" ? `${weight} kg` : "—";
+  const pMarka = selectedBilty?.pMarka?.trim() ? selectedBilty.pMarka : "—";
+
+
   const filteredBilties = useMemo(() => {
     const query = biltySearch.trim().toLowerCase();
     if (!query) return bilties.slice(0, 100);
@@ -327,6 +343,13 @@ export default function AddCashReceiptPage() {
     try {
       const response = await api.post("/cash-receipts", payload);
       const result = response.data?.data ?? response.data;
+      const updatedBilty: Bilty | undefined = result.bilty;
+      if (updatedBilty?.status) {
+        setBilties((previous) => previous.map((bilty) =>
+          bilty.id === updatedBilty.id ? { ...bilty, status: updatedBilty.status } : bilty
+        ));
+      }
+
 
       setSavedReceipt({
         id: result.id,
@@ -568,9 +591,16 @@ export default function AddCashReceiptPage() {
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-blue-900">
                       GR {selectedBilty.biltyNumber ?? selectedBilty.id} selected
+                      {selectedBilty.status && ` · ${selectedBilty.status}`}
                     </p>
                     <p className="mt-1 break-words text-xs text-blue-800/80">
                       Branch ID: {selectedBilty.branchId ?? "Not assigned"}
+                    </p>
+                    <p className="mt-1 text-xs text-blue-800/80">
+                      {weightLabel}: {weightText}
+                    </p>
+                    <p className="mt-1 break-words text-xs text-blue-800/80">
+                      P.Marka: {pMarka}
                     </p>
                   </div>
                 </div>
@@ -777,6 +807,14 @@ export default function AddCashReceiptPage() {
                     <span className="min-w-0 flex-1 break-words font-medium">
                       {form.fromLocation || "—"}
                     </span>
+                  </div>
+                  <div className="flex items-end gap-2 border-b border-dotted border-slate-500 pb-1">
+                    <span className="shrink-0 font-bold">{weightLabel}</span>
+                    <span className="min-w-0 flex-1 font-medium">{weightText}</span>
+                  </div>
+                  <div className="flex items-end gap-2 border-b border-dotted border-slate-500 pb-1">
+                    <span className="shrink-0 font-bold">P.Marka</span>
+                    <span className="min-w-0 flex-1 break-words font-medium">{pMarka}</span>
                   </div>
                 </div>
 

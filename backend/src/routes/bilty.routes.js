@@ -9,6 +9,8 @@ import {
   updateStatus,
   downloadPdf,
   removeByChallan,
+  getDeletionSummary,
+  downloadChallan,
 } from "../controllers/bilty.controller.js";
 
 import { authMiddleware } from "../middleware/auth.middleware.js";
@@ -24,6 +26,9 @@ router.post("/", authMiddleware, create);
  * Get All Bilties
  */
 router.get("/", authMiddleware, getAll);
+
+router.get("/challan/:challanId/export", authMiddleware, downloadChallan);
+router.get("/challan/:challanId/deletion-summary", authMiddleware, getDeletionSummary);
 
 router.delete(
   "/challan/:challanId",

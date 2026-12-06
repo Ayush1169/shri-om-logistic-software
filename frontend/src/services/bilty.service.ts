@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import api from "@/lib/axios";
 import {
   Bilty,
@@ -71,15 +72,62 @@ export const deleteBilty = async (
   return data;
 };
 
-/**
- * Delete all bilties of one challan
- */
-export const deleteBiltiesByChallan = async (
-  challanId: number
-) => {
-  const { data } = await api.delete(
-    `/bilties/challan/${challanId}`
-  );
+export type ChallanDeletionSummary = {
+  id: number;
+  challanNumber: string;
+  vehicleNumber: string;
+  biltyCount: number;
+  receiptCount: number;
+  totalReceiptAmount: string;
+  totalPaidAmount: string;
+  confirmation: string;
+};
 
+export async function getChallanDeletionSummary(challanId: number, signal?: AbortSignal) {
+  const { data } = await api.get<{ data: ChallanDeletionSummary }>(
+    `/bilties/challan/${challanId}/deletion-summary`, { signal }
+  );
+  return data.data;
+}
+
+export async function deleteBiltiesByChallan(challanId: number, confirmation: string) {
+  const { data } = await api.delete<{ data: { deletedBilties: number; deletedCashReceipts: number } }>(
+    `/bilties/challan/${challanId}`, { data: { confirmation } }
+  );
+  return data.data;
+}
+
+export async function downloadChallanBilties(challanId: number) {
+  try {
+    const { data, headers } = await api.get<Blob>(
+      `/bilties/challan/${challanId}/export`, { responseType: "blob" }
+    );
+    const filename = /filename="([^"]+)"/i.exec(headers["content-disposition"] ?? "")?.[1]
+      ?? `challan-${challanId}.xlsx`;
+    const url = URL.createObjectURL(data);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) {
+    if (isAxiosError(error) && error.response?.data instanceof Blob) {
+      const payload = await error.response.data.text();
+      let message: string | undefined;
+      try {
+        message = JSON.parse(payload).message;
+      } catch {
+        // The server may return an HTML error instead of a JSON response.
+      }
+      if (message) throw new Error(message);
+    }
+    throw new Error("Could not export this challan.");
+  }
+}
+
+export const markBiltyDelivered = async (id: number): Promise<BiltyResponse> => {
+  const { data } = await api.patch(`/bilties/${id}/status`, { status: "DELIVERED" });
   return data;
 };

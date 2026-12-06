@@ -2,16 +2,19 @@
 
 import { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
+import { isAxiosError } from "axios";
 
 import BiltyTable from "@/components/bilty/BiltyTable";
 import BiltyToolbar from "@/components/bilty/BiltyToolbar";
 import ChallanUploadModal from "@/components/bilty/ChallanUploadModal";
+import ChallanDeleteModal from "@/components/bilty/ChallanDeleteModal";
 import ChallanPreviewModal from "@/components/bilty/ChallanPreviewModal";
 
 import {
   deleteBilty,
-  deleteBiltiesByChallan,
+  downloadChallanBilties,
   getBilties,
+  markBiltyDelivered,
 } from "@/services/bilty.service";
 
 import { BiltyGroup } from "@/types/bilty";
@@ -62,6 +65,25 @@ export default function BiltyPage() {
     }
   }, [page, search, biltyType]);
 
+  const [deliveringId, setDeliveringId] = useState<number | null>(null);
+
+  const handleMarkDelivered = async (id: number, biltyNumber: string) => {
+    if (deliveringId !== null || !window.confirm(`Mark bilty ${biltyNumber} as delivered?`)) return;
+
+    setDeliveringId(id);
+    try {
+      await markBiltyDelivered(id);
+      toast.success("Bilty marked as delivered");
+      await loadBilties();
+    } catch (error) {
+      toast.error(isAxiosError(error)
+        ? error.response?.data?.message || "Could not mark bilty as delivered"
+        : "Could not mark bilty as delivered");
+    } finally {
+      setDeliveringId(null);
+    }
+  };
+
   /**
    * Initial Load
    */
@@ -111,40 +133,31 @@ export default function BiltyPage() {
     }
   };
 
-  const handleGroupDelete = async (
-  challanId: number
-) => {
-  const group = groups.find(
-    (item) => item.challanId === challanId
-  );
+  const [deleteChallanId, setDeleteChallanId] = useState<number | null>(null);
+  const [exportingId, setExportingId] = useState<number | null>(null);
 
-  if (!group) {
-    toast.error("Challan not found");
-    return;
-  }
+  const handleGroupExport = async (challanId: number) => {
+    if (exportingId !== null) return;
+    setExportingId(challanId);
+    try {
+      await downloadChallanBilties(challanId);
+      toast.success("Challan exported");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not export this challan.");
+    } finally {
+      setExportingId(null);
+    }
+  };
 
-  const ok = window.confirm(
-    `Are you sure you want to delete ${group.totalBilties} bilties of vehicle ${group.vehicleNumber}?`
-  );
+  const handleChallanDeleted = () => {
+    setDeleteChallanId(null);
+    if (groups.length === 1 && page > 1) {
+      setPage(page - 1);
+    } else {
+      void loadBilties();
+    }
+  };
 
-  if (!ok) return;
-
-  try {
-    await deleteBiltiesByChallan(challanId);
-
-    toast.success(
-      `${group.totalBilties} bilties deleted successfully`
-    );
-
-    await loadBilties();
-  } catch (err) {
-    console.error(err);
-
-    toast.error(
-      "Failed to delete vehicle bilties"
-    );
-  }
-};
    return (
   <div className="space-y-6">
 
@@ -234,8 +247,23 @@ export default function BiltyPage() {
   groups={groups}
   loading={loading}
   onDelete={handleDelete}
-  onGroupDelete={handleGroupDelete}
+  onGroupDelete={setDeleteChallanId}
+  onGroupExport={handleGroupExport}
+  exportingId={exportingId}
+  onMarkDelivered={handleMarkDelivered}
+  deliveryPending={deliveringId !== null}
 />
+
+      {deleteChallanId !== null && (
+        <ChallanDeleteModal
+          key={deleteChallanId}
+          challanId={deleteChallanId}
+          exporting={exportingId !== null}
+          onExport={() => handleGroupExport(deleteChallanId)}
+          onClose={() => setDeleteChallanId(null)}
+          onDeleted={handleChallanDeleted}
+        />
+      )}
 
       {/* Pagination */}
       {!loading && totalPages > 1 && (

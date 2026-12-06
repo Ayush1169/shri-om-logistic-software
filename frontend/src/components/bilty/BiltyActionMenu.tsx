@@ -6,11 +6,15 @@ import { Eye, Pencil, Trash2 } from "lucide-react";
 interface Props {
   id: number;
   onDelete: (id: number) => void;
+  onMarkDelivered?: () => void;
+  deliveryPending: boolean;
 }
 
 export default function BiltyActionMenu({
   id,
   onDelete,
+  onMarkDelivered,
+  deliveryPending,
 }: Props) {
   return (
     <div className="flex items-center gap-2">
@@ -29,6 +33,17 @@ export default function BiltyActionMenu({
       >
         <Pencil className="h-4 w-4 text-green-600" />
       </Link>
+
+      {onMarkDelivered && (
+        <button
+          type="button"
+          onClick={onMarkDelivered}
+          disabled={deliveryPending}
+          className="rounded-md border px-2 py-1 text-sm text-green-700 hover:bg-green-50 disabled:opacity-50"
+        >
+          Mark Delivered
+        </button>
+      )}
 
       {/* Delete */}
       <button

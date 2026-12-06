@@ -57,6 +57,8 @@ export const createBilty = async (data, userId) => {
       branchId: data.branchId,
       consignorId: data.consignorId,
       consigneeId: data.consigneeId,
+      consigneeName: data.consigneeName,
+      pMarka: data.pMarka || null,
 
       vehicleId: data.vehicleId || null,
       driverId: data.driverId || null,
@@ -336,26 +338,39 @@ export const getBiltyById = async (id) => {
  * Update Bilty
  */
 export const updateBilty = async (id, data) => {
-  const totalAmount = calculateTotal(data);
+  return prisma.$transaction(async (tx) => {
+    const where = { id: Number(id) };
+    const current = await tx.bilty.findUniqueOrThrow({ where });
+    const totalAmount = calculateTotal({ ...current, ...data });
+    const bilty = await tx.bilty.update({
+      where,
+      data: {
+        ...data,
+        ...(data.pMarka !== undefined ? { pMarka: data.pMarka || null } : {}),
+        totalAmount,
+      },
+      include: {
+        branch: true,
+        consignor: true,
+        consignee: true,
+        vehicle: true,
+        driver: true,
+      },
+    });
 
-  return await prisma.bilty.update({
-    where: {
-      id: Number(id),
-    },
+    if (bilty.challanId && bilty.packageCount !== current.packageCount) {
+      const totals = await tx.bilty.aggregate({
+        where: { challanId: bilty.challanId },
+        _sum: { packageCount: true },
+      });
+      await tx.vehicleChallan.update({
+        where: { id: bilty.challanId },
+        data: { totalPackages: totals._sum.packageCount ?? 0 },
+      });
+    }
 
-    data: {
-      ...data,
-      totalAmount,
-    },
-
-    include: {
-      branch: true,
-      consignor: true,
-      consignee: true,
-      vehicle: true,
-      driver: true,
-    },
-  });
+    return bilty;
+  }, { isolationLevel: "Serializable" });
 };
 
 /**
@@ -406,7 +421,7 @@ export const updateBiltyStatus = async (id, status) => {
   }
 
   const allowedTransitions = {
-    BOOKED: ["LOADED", "CANCELLED"],
+    BOOKED: ["LOADED", "DELIVERED", "CANCELLED"],
     LOADED: ["IN_TRANSIT", "CANCELLED"],
     IN_TRANSIT: ["DELIVERED"],
     DELIVERED: [],
@@ -424,6 +439,7 @@ export const updateBiltyStatus = async (id, status) => {
   return await prisma.bilty.update({
     where: {
       id: biltyId,
+      status: currentStatus,
     },
 
     data: {
@@ -438,60 +454,5 @@ export const updateBiltyStatus = async (id, status) => {
       driver: true,
       challan: true,
     },
-  });
-};
-
-/**
- * Delete all bilties belonging to one challan
- */
-export const deleteBiltiesByChallan = async (challanId) => {
-  const id = Number(challanId);
-
-  if (!id) {
-    throw new Error("Invalid challan ID");
-  }
-
-  const challan = await prisma.vehicleChallan.findUnique({
-    where: {
-      id,
-    },
-  });
-
-  if (!challan) {
-    throw new Error("Challan not found");
-  }
-
-  return await prisma.$transaction(async (tx) => {
-    // Delete all bilties of this challan
-    const deletedBilties = await tx.bilty.deleteMany({
-      where: {
-        challanId: id,
-      },
-    });
-
-    // Delete OCR preview rows
-    await tx.oCRBiltyPreview.deleteMany({
-      where: {
-        challanId: id,
-      },
-    });
-
-    // Delete OCR import records
-    await tx.oCRImport.deleteMany({
-      where: {
-        challanId: id,
-      },
-    });
-
-    // Finally delete challan
-    await tx.vehicleChallan.delete({
-      where: {
-        id,
-      },
-    });
-
-    return {
-      deletedBilties: deletedBilties.count,
-    };
   });
 };
